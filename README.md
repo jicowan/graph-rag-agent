@@ -1,6 +1,6 @@
 # Neptune Database to Neptune Analytics Import Workflow
 
-Automated workflow to export data from Amazon Neptune Database, import it into Neptune Analytics, and generate vector embeddings for semantic search.
+Automated workflow to export data from Amazon Neptune Database, import it into Neptune Analytics, and generate vector embeddings for semantic search. It also includes an agent for querying the graph. This is meant to be used with [kube-kg](https://github.com/jicowan/kube-kg), a controller that synchronizes Kubernetes resources with Neptune. 
 
 ## Configuration
 
