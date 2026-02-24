@@ -1,0 +1,104 @@
+{
+  "Comment": "Neptune Analytics Import and Embedding Pipeline",
+  "StartAt": "CheckGraphEmpty",
+  "States": {
+    "CheckGraphEmpty": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:<AWS_REGION>:<AWS_ACCOUNT_ID>:function:check-graph-empty",
+      "Next": "IsGraphEmpty?"
+    },
+    "IsGraphEmpty?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.isEmpty",
+          "BooleanEquals": true,
+          "Next": "ExportNeptune"
+        }
+      ],
+      "Default": "GenerateEmbeddings"
+    },
+    "ExportNeptune": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:<AWS_REGION>:<AWS_ACCOUNT_ID>:function:export-neptune-to-s3",
+      "Next": "WaitForExport",
+      "ResultPath": "$.exportResult"
+    },
+    "WaitForExport": {
+      "Type": "Wait",
+      "Seconds": 60,
+      "Next": "CheckExportStatus"
+    },
+    "CheckExportStatus": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:<AWS_REGION>:<AWS_ACCOUNT_ID>:function:check-export-status",
+      "Next": "ExportComplete?",
+      "ResultPath": "$.exportResult"
+    },
+    "ExportComplete?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.exportResult.status",
+          "StringEquals": "COMPLETED",
+          "Next": "StartImport"
+        },
+        {
+          "Variable": "$.exportResult.status",
+          "StringEquals": "FAILED",
+          "Next": "ExportFailed"
+        }
+      ],
+      "Default": "WaitForExport"
+    },
+    "StartImport": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:<AWS_REGION>:<AWS_ACCOUNT_ID>:function:neptune-import",
+      "Next": "WaitBeforeCheck"
+    },
+    "WaitBeforeCheck": {
+      "Type": "Wait",
+      "Seconds": 60,
+      "Next": "CheckImportStatus"
+    },
+    "CheckImportStatus": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:<AWS_REGION>:<AWS_ACCOUNT_ID>:function:check-import-status",
+      "Next": "ImportComplete?"
+    },
+    "ImportComplete?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.status",
+          "StringEquals": "SUCCEEDED",
+          "Next": "GenerateEmbeddings"
+        },
+        {
+          "Variable": "$.status",
+          "StringEquals": "FAILED",
+          "Next": "ImportFailed"
+        },
+        {
+          "Variable": "$.status",
+          "StringEquals": "CANCELLED",
+          "Next": "ImportFailed"
+        }
+      ],
+      "Default": "WaitBeforeCheck"
+    },
+    "GenerateEmbeddings": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:<AWS_REGION>:<AWS_ACCOUNT_ID>:function:embedding-generator",
+      "End": true
+    },
+    "ImportFailed": {
+      "Type": "Fail",
+      "Cause": "Import task failed or was cancelled"
+    },
+    "ExportFailed": {
+      "Type": "Fail",
+      "Cause": "Export task failed"
+    }
+  }
+}

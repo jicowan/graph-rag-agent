@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: graph-rag-agent
+  labels:
+    app: graph-rag-agent
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: graph-rag-agent
+  template:
+    metadata:
+      labels:
+        app: graph-rag-agent
+    spec:
+      serviceAccountName: graph-rag-agent
+      containers:
+      - name: agent
+        image: <AWS_ACCOUNT_ID>.dkr.ecr.<AWS_REGION>.amazonaws.com/graph-rag-agent:latest
+        ports:
+        - containerPort: 8000
+        env:
+        - name: GRAPH_ID
+          value: "<NEPTUNE_GRAPH_ID>"
+        - name: AWS_REGION
+          value: "<AWS_REGION>"
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 5

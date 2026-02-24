@@ -1,0 +1,12 @@
+{
+  "NeptuneDBClusterId": "db-neptune-1",
+  "NeptuneDBEndpoint": "db-neptune-1.cluster-xxxxx.us-west-2.neptune.amazonaws.com",
+  "NeptuneAnalyticsGraphId": "g-xxxxx",
+  "S3BucketName": "neptune-export-ACCOUNT_ID-us-west-2",
+  "S3Prefix": "neptune-exports/",
+  "KMSKeyId": "arn:aws:kms:us-west-2:ACCOUNT_ID:key/xxxxx",
+  "NeptuneExportApiUrl": "https://xxxxx.execute-api.us-west-2.amazonaws.com/v1/neptune-export",
+  "VpcId": "vpc-xxxxx",
+  "SubnetIds": ["subnet-xxxxx", "subnet-yyyyy"],
+  "NeptuneSecurityGroupId": "sg-xxxxx"
+}

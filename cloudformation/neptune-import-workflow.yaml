@@ -1,0 +1,157 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Neptune Database to Neptune Analytics Import Workflow with Embedding Generation'
+
+Parameters:
+  NeptuneDBClusterId:
+    Type: String
+    Description: Neptune Database cluster identifier
+    Default: db-neptune-1
+
+  NeptuneDBEndpoint:
+    Type: String
+    Description: Neptune Database cluster endpoint (without port)
+
+  NeptuneAnalyticsGraphId:
+    Type: String
+    Description: Neptune Analytics graph identifier
+
+  S3BucketName:
+    Type: String
+    Description: S3 bucket for Neptune exports
+
+  S3Prefix:
+    Type: String
+    Description: S3 prefix for exports
+    Default: neptune-exports/
+
+  KMSKeyId:
+    Type: String
+    Description: KMS key ARN for S3 encryption
+
+  NeptuneExportApiUrl:
+    Type: String
+    Description: Neptune Export Service API URL from CloudFormation stack output
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC ID where Neptune Database is running
+
+  PrivateSubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Private subnet IDs for Lambda functions (minimum 2)
+
+  NeptuneSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Security group ID for Neptune Database
+
+Resources:
+  # IAM Role for Lambda Functions
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: NeptuneAnalyticsLambdaRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+      Policies:
+        - PolicyName: NeptuneAnalyticsAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - neptune-graph:*
+                Resource: !Sub 'arn:aws:neptune-graph:${AWS::Region}:${AWS::AccountId}:graph/${NeptuneAnalyticsGraphId}'
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                Resource: !Sub 'arn:aws:bedrock:${AWS::Region}::foundation-model/amazon.titan-embed-text-v2:0'
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:ListBucket
+                Resource:
+                  - !Sub 'arn:aws:s3:::${S3BucketName}'
+                  - !Sub 'arn:aws:s3:::${S3BucketName}/*'
+              - Effect: Allow
+                Action:
+                  - kms:Decrypt
+                Resource: !Ref KMSKeyId
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:*'
+
+  # IAM Role for Neptune Analytics Import
+  NeptuneAnalyticsImportRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: NeptuneAnalyticsImportRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: neptune-graph.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: S3ImportAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:ListBucket
+                Resource:
+                  - !Sub 'arn:aws:s3:::${S3BucketName}'
+                  - !Sub 'arn:aws:s3:::${S3BucketName}/*'
+              - Effect: Allow
+                Action:
+                  - kms:Decrypt
+                Resource: !Ref KMSKeyId
+
+  # Security Group for Lambda Functions
+  LambdaSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for Neptune import Lambda functions
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: HTTPS for AWS API calls
+        - IpProtocol: tcp
+          FromPort: 8182
+          ToPort: 8182
+          DestinationSecurityGroupId: !Ref NeptuneSecurityGroupId
+          Description: Neptune Database access
+
+Outputs:
+  LambdaExecutionRoleArn:
+    Description: Lambda execution role ARN
+    Value: !GetAtt LambdaExecutionRole.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-LambdaExecutionRoleArn'
+
+  NeptuneAnalyticsImportRoleArn:
+    Description: Neptune Analytics import role ARN
+    Value: !GetAtt NeptuneAnalyticsImportRole.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-ImportRoleArn'
+
+  LambdaSecurityGroupId:
+    Description: Lambda security group ID
+    Value: !Ref LambdaSecurityGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-LambdaSecurityGroupId'

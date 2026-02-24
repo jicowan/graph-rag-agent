@@ -1,0 +1,179 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Step Functions State Machine for Neptune Import Workflow'
+
+Parameters:
+  CheckGraphEmptyFunctionArn:
+    Type: String
+
+  ExportNeptuneToS3FunctionArn:
+    Type: String
+
+  CheckExportStatusFunctionArn:
+    Type: String
+
+  NeptuneImportFunctionArn:
+    Type: String
+
+  CheckImportStatusFunctionArn:
+    Type: String
+
+  EmbeddingGeneratorFunctionArn:
+    Type: String
+
+Resources:
+  # IAM Role for Step Functions
+  StepFunctionsExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: states.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: InvokeLambdaFunctions
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource:
+                  - !Ref CheckGraphEmptyFunctionArn
+                  - !Ref ExportNeptuneToS3FunctionArn
+                  - !Ref CheckExportStatusFunctionArn
+                  - !Ref NeptuneImportFunctionArn
+                  - !Ref CheckImportStatusFunctionArn
+                  - !Ref EmbeddingGeneratorFunctionArn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogDelivery
+                  - logs:GetLogDelivery
+                  - logs:UpdateLogDelivery
+                  - logs:DeleteLogDelivery
+                  - logs:ListLogDeliveries
+                  - logs:PutResourcePolicy
+                  - logs:DescribeResourcePolicies
+                  - logs:DescribeLogGroups
+                Resource: '*'
+
+  # Step Functions State Machine
+  NeptuneImportStateMachine:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: neptune-import-pipeline
+      RoleArn: !GetAtt StepFunctionsExecutionRole.Arn
+      DefinitionString: !Sub |
+        {
+          "Comment": "Neptune Analytics Import and Embedding Pipeline",
+          "StartAt": "CheckGraphEmpty",
+          "States": {
+            "CheckGraphEmpty": {
+              "Type": "Task",
+              "Resource": "${CheckGraphEmptyFunctionArn}",
+              "Next": "IsGraphEmpty?"
+            },
+            "IsGraphEmpty?": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Variable": "$.isEmpty",
+                  "BooleanEquals": true,
+                  "Next": "ExportNeptune"
+                }
+              ],
+              "Default": "GenerateEmbeddings"
+            },
+            "ExportNeptune": {
+              "Type": "Task",
+              "Resource": "${ExportNeptuneToS3FunctionArn}",
+              "Next": "WaitForExport",
+              "ResultPath": "$.exportResult"
+            },
+            "WaitForExport": {
+              "Type": "Wait",
+              "Seconds": 60,
+              "Next": "CheckExportStatus"
+            },
+            "CheckExportStatus": {
+              "Type": "Task",
+              "Resource": "${CheckExportStatusFunctionArn}",
+              "Next": "ExportComplete?",
+              "ResultPath": "$.exportResult"
+            },
+            "ExportComplete?": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Variable": "$.exportResult.status",
+                  "StringEquals": "COMPLETED",
+                  "Next": "StartImport"
+                },
+                {
+                  "Variable": "$.exportResult.status",
+                  "StringEquals": "FAILED",
+                  "Next": "ExportFailed"
+                }
+              ],
+              "Default": "WaitForExport"
+            },
+            "StartImport": {
+              "Type": "Task",
+              "Resource": "${NeptuneImportFunctionArn}",
+              "Next": "WaitBeforeCheck"
+            },
+            "WaitBeforeCheck": {
+              "Type": "Wait",
+              "Seconds": 60,
+              "Next": "CheckImportStatus"
+            },
+            "CheckImportStatus": {
+              "Type": "Task",
+              "Resource": "${CheckImportStatusFunctionArn}",
+              "Next": "ImportComplete?"
+            },
+            "ImportComplete?": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Variable": "$.status",
+                  "StringEquals": "SUCCEEDED",
+                  "Next": "GenerateEmbeddings"
+                },
+                {
+                  "Variable": "$.status",
+                  "StringEquals": "FAILED",
+                  "Next": "ImportFailed"
+                },
+                {
+                  "Variable": "$.status",
+                  "StringEquals": "CANCELLED",
+                  "Next": "ImportFailed"
+                }
+              ],
+              "Default": "WaitBeforeCheck"
+            },
+            "GenerateEmbeddings": {
+              "Type": "Task",
+              "Resource": "${EmbeddingGeneratorFunctionArn}",
+              "End": true
+            },
+            "ImportFailed": {
+              "Type": "Fail",
+              "Cause": "Import task failed or was cancelled"
+            },
+            "ExportFailed": {
+              "Type": "Fail",
+              "Cause": "Export task failed"
+            }
+          }
+        }
+
+Outputs:
+  StateMachineArn:
+    Description: ARN of the Step Functions state machine
+    Value: !Ref NeptuneImportStateMachine
+    Export:
+      Name: !Sub '${AWS::StackName}-StateMachineArn'

@@ -1,0 +1,200 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Lambda Functions for Neptune Import Workflow'
+
+Parameters:
+  LambdaExecutionRoleArn:
+    Type: String
+    Description: ARN of Lambda execution role
+
+  NeptuneAnalyticsImportRoleArn:
+    Type: String
+    Description: ARN of Neptune Analytics import role
+
+  NeptuneAnalyticsGraphId:
+    Type: String
+    Description: Neptune Analytics graph identifier
+
+  NeptuneDBEndpoint:
+    Type: String
+    Description: Neptune Database endpoint
+
+  S3BucketName:
+    Type: String
+    Description: S3 bucket for exports
+
+  S3Prefix:
+    Type: String
+    Description: S3 prefix for exports
+
+  KMSKeyId:
+    Type: String
+    Description: KMS key ARN
+
+  NeptuneExportApiUrl:
+    Type: String
+    Description: Neptune Export Service API URL
+
+  NeptuneClusterArn:
+    Type: String
+    Description: Neptune Database cluster ARN
+
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Subnet IDs for Lambda functions
+
+  SecurityGroupIds:
+    Type: List<AWS::EC2::SecurityGroup::Id>
+    Description: Security group IDs for Lambda functions
+
+Resources:
+  # Lambda Layer for urllib3 (used by export functions)
+  Urllib3Layer:
+    Type: AWS::Lambda::LayerVersion
+    Properties:
+      LayerName: urllib3-layer
+      Description: urllib3 library for HTTP requests
+      Content:
+        S3Bucket: !Ref S3BucketName
+        S3Key: layers/urllib3-layer.zip
+      CompatibleRuntimes:
+        - python3.11
+
+  # Export Neptune to S3 Lambda
+  ExportNeptuneToS3Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: export-neptune-to-s3
+      Runtime: python3.11
+      Handler: export_neptune_to_s3.handler
+      Role: !Ref LambdaExecutionRoleArn
+      Timeout: 300
+      MemorySize: 256
+      Environment:
+        Variables:
+          NEPTUNE_ENDPOINT: !Ref NeptuneDBEndpoint
+          S3_BUCKET_NAME: !Ref S3BucketName
+          S3_PREFIX: !Ref S3Prefix
+          NEPTUNE_EXPORT_API_URL: !Ref NeptuneExportApiUrl
+      Code:
+        ZipFile: |
+          # Placeholder - deploy actual code using deployment script
+          def handler(event, context):
+              return {'statusCode': 200}
+
+  # Check Export Status Lambda
+  CheckExportStatusFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: check-export-status
+      Runtime: python3.11
+      Handler: check_export_job_status.handler
+      Role: !Ref LambdaExecutionRoleArn
+      Timeout: 60
+      MemorySize: 128
+      VpcConfig:
+        SubnetIds: !Ref SubnetIds
+        SecurityGroupIds: !Ref SecurityGroupIds
+      Code:
+        ZipFile: |
+          # Placeholder - deploy actual code using deployment script
+          def handler(event, context):
+              return {'statusCode': 200}
+
+  # Check Graph Empty Lambda
+  CheckGraphEmptyFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: check-graph-empty
+      Runtime: python3.11
+      Handler: check_graph_empty.handler
+      Role: !Ref LambdaExecutionRoleArn
+      Timeout: 60
+      MemorySize: 128
+      Environment:
+        Variables:
+          GRAPH_ID: !Ref NeptuneAnalyticsGraphId
+      Code:
+        ZipFile: |
+          # Placeholder - deploy actual code using deployment script
+          def handler(event, context):
+              return {'statusCode': 200}
+
+  # Neptune Import Lambda
+  NeptuneImportFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: neptune-import
+      Runtime: python3.11
+      Handler: neptune_import.handler
+      Role: !Ref LambdaExecutionRoleArn
+      Timeout: 60
+      MemorySize: 256
+      Environment:
+        Variables:
+          GRAPH_ID: !Ref NeptuneAnalyticsGraphId
+          IMPORT_ROLE_ARN: !Ref NeptuneAnalyticsImportRoleArn
+          KMS_KEY_ID: !Ref KMSKeyId
+          S3_EXPORT_PATH: !Sub 's3://${S3BucketName}'
+          NEPTUNE_CLUSTER_ARN: !Ref NeptuneClusterArn
+      Code:
+        ZipFile: |
+          # Placeholder - deploy actual code using deployment script
+          def handler(event, context):
+              return {'statusCode': 200}
+
+  # Check Import Status Lambda
+  CheckImportStatusFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: check-import-status
+      Runtime: python3.11
+      Handler: check_import_status.handler
+      Role: !Ref LambdaExecutionRoleArn
+      Timeout: 60
+      MemorySize: 128
+      Environment:
+        Variables:
+          GRAPH_ID: !Ref NeptuneAnalyticsGraphId
+      Code:
+        ZipFile: |
+          # Placeholder - deploy actual code using deployment script
+          def handler(event, context):
+              return {'statusCode': 200}
+
+  # Embedding Generator Lambda
+  EmbeddingGeneratorFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: embedding-generator
+      Runtime: python3.11
+      Handler: embedding_generator.handler
+      Role: !Ref LambdaExecutionRoleArn
+      Timeout: 900
+      MemorySize: 512
+      Environment:
+        Variables:
+          GRAPH_ID: !Ref NeptuneAnalyticsGraphId
+      Code:
+        ZipFile: |
+          # Placeholder - deploy actual code using deployment script
+          def handler(event, context):
+              return {'statusCode': 200}
+
+Outputs:
+  ExportNeptuneToS3FunctionArn:
+    Value: !GetAtt ExportNeptuneToS3Function.Arn
+
+  CheckExportStatusFunctionArn:
+    Value: !GetAtt CheckExportStatusFunction.Arn
+
+  CheckGraphEmptyFunctionArn:
+    Value: !GetAtt CheckGraphEmptyFunction.Arn
+
+  NeptuneImportFunctionArn:
+    Value: !GetAtt NeptuneImportFunction.Arn
+
+  CheckImportStatusFunctionArn:
+    Value: !GetAtt CheckImportStatusFunction.Arn
+
+  EmbeddingGeneratorFunctionArn:
+    Value: !GetAtt EmbeddingGeneratorFunction.Arn

@@ -1,0 +1,33 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "lambda:InvokeFunction"
+      ],
+      "Resource": [
+        "arn:aws:lambda:<AWS_REGION>:<AWS_ACCOUNT_ID>:function:export-neptune-to-s3",
+        "arn:aws:lambda:<AWS_REGION>:<AWS_ACCOUNT_ID>:function:check-export-status",
+        "arn:aws:lambda:<AWS_REGION>:<AWS_ACCOUNT_ID>:function:check-graph-empty",
+        "arn:aws:lambda:<AWS_REGION>:<AWS_ACCOUNT_ID>:function:neptune-import",
+        "arn:aws:lambda:<AWS_REGION>:<AWS_ACCOUNT_ID>:function:check-import-status",
+        "arn:aws:lambda:<AWS_REGION>:<AWS_ACCOUNT_ID>:function:embedding-generator"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogDelivery",
+        "logs:GetLogDelivery",
+        "logs:UpdateLogDelivery",
+        "logs:DeleteLogDelivery",
+        "logs:ListLogDeliveries",
+        "logs:PutResourcePolicy",
+        "logs:DescribeResourcePolicies",
+        "logs:DescribeLogGroups"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
